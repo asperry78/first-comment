@@ -24,10 +24,10 @@ The default experience works entirely offline. No account, analytics, background
 
 ## Try it
 
-Clone this repository into a stable directory. Replace `REPO_URL` with its Git clone URL or the path to a local Git bundle.
+Clone into your home directory so the profile examples below work as written. The same commands work in PowerShell, Bash and Zsh.
 
 ```sh
-git clone REPO_URL "$HOME/first-comment"
+git clone https://github.com/asperry78/first-comment.git "$HOME/first-comment"
 cd "$HOME/first-comment"
 ```
 
@@ -123,7 +123,13 @@ funfact check "$HOME/Downloads/facts.tsv"
 funfact update "$HOME/Downloads/facts.tsv"
 ```
 
-For a shared collection that someone periodically updates, use `funfact updates notify "$HOME/shared/facts.tsv"`. A normal `funfact update` then uses that same file. The equivalent for a public feed is `funfact updates notify https://raw.githubusercontent.com/OWNER/REPO/main/facts.tsv`. Replace the owner, repository and branch first. Use public URLs without credentials, tokens or redirects.
+For a shared collection that someone periodically updates, use `funfact updates notify "$HOME/shared/facts.tsv"`. A normal `funfact update` then uses that same file. To follow the official collection from a ZIP or Git bundle, run
+
+```sh
+funfact updates notify https://raw.githubusercontent.com/asperry78/first-comment/main/facts.tsv
+```
+
+Use public URLs without credentials, tokens or redirects.
 
 ### When checks happen
 
@@ -161,7 +167,7 @@ To uninstall, remove the profile line and any optional settings. New shells will
 
 ## Add a discovery
 
-What surprised you enough to try it twice? Open a GitHub issue with the **Share a discovery** form, or append a row to [facts.tsv](facts.tsv) and open a pull request. Keep existing IDs in their original order. Use five fields separated by tabs, no header, printable ASCII and LF line endings.
+What surprised you enough to try it twice? [Share a discovery](https://github.com/asperry78/first-comment/issues/new?template=discovery.yml), or append a row to [facts.tsv](facts.tsv) and open a pull request. Keep existing IDs in their original order. Use five fields separated by tabs, no header, printable ASCII and LF line endings.
 
 1. A stable, unique lowercase ID with letters, digits and hyphens, up to 64 characters.
 2. A topic up to 14 characters.
