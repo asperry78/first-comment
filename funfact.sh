@@ -1,5 +1,6 @@
 # Source from .bashrc or .zshrc. Keep the user's prompt and shell options intact.
-if command -v funfact >/dev/null 2>&1; then return 0; fi
+# Ask the shell directly. Searching every directory on PATH can be slow on WSL.
+if alias funfact >/dev/null 2>&1 || typeset -f funfact >/dev/null 2>&1; then return 0; fi
 if [[ -n ${ZSH_VERSION-} ]]; then
     # Zsh expands %x to this file even when a profile sources it indirectly.
     # shellcheck disable=SC2296
