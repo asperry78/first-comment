@@ -1,16 +1,19 @@
 """Offline integration tests. Run with Python 3.9+ and one or more shell names."""
 
 import os
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import update
+
 DECK = (ROOT / "facts.tsv").read_bytes()
 ROWS = [line.split("\t") for line in DECK.decode("ascii").splitlines()]
 
@@ -20,16 +23,7 @@ def greeting(row):
 
 
 def check_deck():
-    assert DECK.endswith(b"\n") and b"\r" not in DECK
-    assert len(ROWS) >= 30
-    for row in ROWS:
-        key, topic, text, detail, url = row
-        assert all(s.isprintable() and s.strip() == s and s for s in row), key
-        assert re.fullmatch("[a-z0-9-]{1,64}", key), key
-        assert len(topic) <= 14 and len(greeting(row)) <= 76, key
-        assert len(detail) <= 220 and re.fullmatch(r"https://\S+", url), key
-    for field in (0, 2):
-        assert len({row[field] for row in ROWS}) == len(ROWS)
+    assert len(update.validate(DECK)) == len(ROWS) >= 100
     print(f"PASS  {len(ROWS)} entries, {max(map(len, map(greeting, ROWS)))} columns max")
 
 
@@ -105,7 +99,62 @@ def check_shell(name, home):
 
     if not ps and os.name == "posix":
         check_terminal(name, home, env, state)
+    assert not (home / ".first-comment-data").exists()
+    shutil.copy(ROOT / "update.py", home)
+    check_updates(run, home, ps)
     print(f"PASS  {name}")
+
+
+def check_updates(run, home, ps):
+    state = home / ".first-comment-state"
+    deck = home / "facts.tsv"
+    old = b"".join(DECK.splitlines(keepends=True)[:30])
+    deck.write_bytes(old)
+    source = home / "new collection.tsv"
+    source.write_bytes(DECK)
+    path = '"$env:FUNFACT_HOME/new collection.tsv"' if ps else '"$HOME/new collection.tsv"'
+    folder = home / ".first-comment-data"
+    cache = folder / "facts.tsv"
+    due = folder / "due"
+    count = len(ROWS) - 30
+    state.write_text(ROWS[29][0] + " -\n")
+    assert f"{count} new" in run("funfact check " + path)[0]
+    assert not cache.exists() and not due.exists()
+    assert "updated" in run("funfact update " + path)[0]
+    assert run("funfact; funfact why") == [greeting(ROWS[30]), *ROWS[30][3:]]
+    assert deck.read_bytes() == old and cache.read_bytes() == DECK
+    assert "bundled" in run("funfact reset")[0] and not cache.exists()
+
+    # Trigger a delayed check without a clock change or a real network request.
+    def background():
+        due.write_bytes(b"2000-01-01\n")
+        assert len(run("funfact --startup")) == 1
+        end = time.monotonic() + 8
+        expected = (date.today() + timedelta(days=7)).isoformat()
+        while time.monotonic() < end:
+            if due.read_text().strip() == expected and not (folder / "busy").exists():
+                return
+            time.sleep(0.05)
+        raise AssertionError("Background check did not finish")
+
+    source.write_bytes(old)
+    assert "notify" in run("funfact updates notify " + path)[0]
+    source.write_bytes(DECK)
+    background()
+    assert not cache.exists()
+    assert run("funfact --startup")[-1] == f"  {count} new discoveries available. Run funfact update."
+    assert len(run("funfact --startup")) == 1
+    assert "updated" in run("funfact update")[0] and cache.read_bytes() == DECK
+    run("funfact reset")
+    source.write_bytes(old)
+    assert "auto" in run("funfact updates auto " + path)[0]
+    source.write_bytes(DECK)
+    background()
+    assert cache.read_bytes() == DECK
+    run("funfact updates manual")
+    assert not due.exists() and cache.read_bytes() == DECK
+    run("funfact reset")
+    assert not cache.exists() and deck.read_bytes() == old
 
 
 def check_terminal(name, home, env, state):

@@ -1,0 +1,36 @@
+name: First Comment editorial review
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 9 * * 1'
+
+permissions: {}
+
+jobs:
+  research:
+    if: vars.FIRST_COMMENT_RESEARCH == 'enabled' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: Research and validate candidates
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL }}
+        run: python3 -B editorial.py --write
+      - name: Check the collection and open a draft for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          if git diff --quiet -- facts.tsv; then exit 0; fi
+          python3 -B tests/check.py bash
+          branch="discoveries/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git switch -c "$branch"
+          git add -- facts.tsv
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Propose programming discoveries for review'
+          git push origin "HEAD:refs/heads/$branch"
+          gh pr create --draft --head "$branch" --title "Review AI-suggested discoveries" --body-file .github/PULL_REQUEST_TEMPLATE.md

@@ -1,0 +1,37 @@
+name: Share a discovery
+description: A bug you finally understood, a trick worth trying, or a bit of programming history
+title: "[Discovery] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Tell us what made you stop and look twice. Please use a tiny public example
+        and leave private code, credentials and project details out of the report.
+  - type: input
+    id: topic
+    attributes:
+      label: Language, tool or author
+      placeholder: Python
+    validations:
+      required: true
+  - type: input
+    id: greeting
+    attributes:
+      label: What would you like to see before a prompt?
+      description: Aim for a single line of about 60 characters.
+    validations:
+      required: true
+  - type: textarea
+    id: story
+    attributes:
+      label: What surprised you, and how can someone check it?
+      description: Include a safe example, expected result and relevant versions, or the context behind a quote.
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Link to the original documentation, source code or first-hand account
+      placeholder: https://
+    validations:
+      required: true

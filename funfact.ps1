@@ -9,12 +9,21 @@ $global:__FirstComment = @{ Last = $null }
 function funfact {
     $auto = $args.Count -eq 1 -and $args[0] -eq '--startup'
     $last = $global:__FirstComment.Last
+    $python = if ($env:OS -eq 'Windows_NT') { 'python.exe' } else { 'python3' }
+    if ($args.Count -and $args[0] -cin 'check', 'update', 'updates', 'reset') {
+        & $python -I -B "$PSScriptRoot/update.py" @args
+        return
+    }
     if ($args.Count -eq 1 -and $args[0] -eq 'why') {
         if ($null -eq $last) { return 'Run funfact first to see a comment.' }
         return $last[3], $last[4]
     }
     if ($args.Count -and !$auto) {
-        return 'funfact       Show another comment.', 'funfact why   Explain this one and print its source.'
+        return 'funfact       Show another comment.', 'funfact why   Explain this one and print its source.',
+            'funfact check [source]     Check for new entries.',
+            'funfact update [source]    Install a collection.',
+            'funfact updates [manual|notify|auto [source]]',
+            'funfact reset              Use the bundled collection and disable checks.'
     }
 
     $folder = if ($env:FUNFACT_HOME) { $env:FUNFACT_HOME } else { $HOME }
@@ -23,6 +32,13 @@ function funfact {
         if (![IO.Path]::IsPathRooted($folder)) { throw 'FUNFACT_HOME must be an absolute path.' }
         $state = [IO.Path]::Combine($folder, '.first-comment-state')
         $deck = [IO.Path]::Combine($PSScriptRoot, 'facts.tsv')
+        $store = [IO.Path]::Combine($folder, '.first-comment-data')
+        $cache = "$store/facts.tsv"
+        if ([IO.File]::Exists($cache)) {
+            $file = [IO.FileInfo]$cache
+            if ($file.Length -gt 0 -and !($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+                $file.LastWriteTimeUtc -ge [IO.File]::GetLastWriteTimeUtc($deck)) { $deck = $cache }
+        }
         $today = [DateTime]::Now.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
         $previous = ''
         $day = '-'
@@ -74,6 +90,29 @@ function funfact {
         $prefix = "$([char]27)[2m$prefix$([char]27)[0m"
     }
     "$prefix  $($pick[2])"
+    if ($auto -and [IO.Directory]::Exists($store)) {
+        # Only read local markers here. The optional weekly job has no console.
+        try {
+            if ([IO.File]::Exists("$store/notice")) {
+                $count = [IO.File]::ReadAllText("$store/notice").Trim()
+                if ($count -eq '0') { '  Corrections available. Run funfact update.' }
+                elseif ($count -eq '1') { '  1 new discovery available. Run funfact update.' }
+                elseif ($count -match '^[0-9]{1,6}$') { "  $count new discoveries available. Run funfact update." }
+                [IO.File]::Delete("$store/notice")
+            }
+            if ([IO.File]::Exists("$store/due")) {
+                $due = [IO.File]::ReadAllText("$store/due").Trim()
+                if ($due -match '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' -and $due -le $today) {
+                    $job = [Diagnostics.ProcessStartInfo]::new()
+                    $job.FileName = (Get-Command $python -CommandType Application -ErrorAction Stop)[0].Source
+                    $job.Arguments = '-I -B "' + $PSScriptRoot + '/update.py" scheduled'
+                    $job.UseShellExecute = $false
+                    $job.CreateNoWindow = $true
+                    [Diagnostics.Process]::Start($job).Dispose()
+                }
+            }
+        } catch { return }
+    }
 }
 
 # A profile also runs for scripts and one-shot commands, sometimes on a TTY.
